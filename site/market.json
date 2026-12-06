@@ -1,0 +1,14 @@
+{
+  "attemptedAt": null,
+  "market": {},
+  "sec": {
+    "status": "seed",
+    "q3": {
+      "form": "10-Q",
+      "date": "2026-11-10",
+      "period": "2026-09-30",
+      "url": "https://www.sec.gov/Archives/edgar/data/1874315/000187431526000058/0001874315-26-000058-index.htm"
+    },
+    "events": []
+  }
+}
