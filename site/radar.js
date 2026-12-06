@@ -19,7 +19,7 @@ function add(parent, tag, content, className) {
 }
 
 function link(parent, label, href) {
-  if (!/^https:\/\/(www\.sec\.gov|finance\.yahoo\.com)\//.test(href)) return;
+  if (!/^https:\/\/(www\.sec\.gov|finance\.yahoo\.com|investors\.satellogic\.com)\//.test(href)) return;
   add(parent, 'a', label).href = href;
 }
 
@@ -65,12 +65,13 @@ function showFilings(sec) {
   } else {
     add(area, 'p', sec.status === 'ok' ? 'SEC 本次資料未找到指定季報。' : '等待 SEC 查詢。');
   }
-  if (sec.latest && sec.latest.url !== sec.q3?.url) {
+  if (sec.latest && sec.latest.date !== sec.q3?.date) {
     link(add(area, 'p'), '最新 10-Q · ' + sec.latest.date, sec.latest.url);
   }
   const checked = sec.checkedAt ? new Date(sec.checkedAt).toLocaleString('zh-TW', { timeZone: 'Asia/Taipei', hour12: false }) : '—';
-  add(area, 'p', '最近成功查核（台灣時間） ' + checked + '。' +
-    (sec.status === 'error' ? '本輪 SEC 更新失敗，保留已有資料。' : ''), 'meta');
+  const source = sec.source === 'investor' ? ' · Satellogic 投資人關係網站' : sec.source === 'edgar' ? ' · SEC EDGAR' : '';
+  add(area, 'p', '最近成功查核（台灣時間） ' + checked + source + '。' +
+    (sec.status === 'error' ? '本輪申報更新失敗，保留已有資料。' : ''), 'meta');
   if (sec.events?.length) {
     add(area, 'h3', '近期重大訊息與證券申報');
     const list = add(area, 'ul');
