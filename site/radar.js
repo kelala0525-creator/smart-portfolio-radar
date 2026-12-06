@@ -69,7 +69,8 @@ function showFilings(sec) {
     link(add(area, 'p'), '最新 10-Q · ' + sec.latest.date, sec.latest.url);
   }
   const checked = sec.checkedAt ? new Date(sec.checkedAt).toLocaleString('zh-TW', { timeZone: 'Asia/Taipei', hour12: false }) : '—';
-  const source = sec.source === 'investor' ? ' · Satellogic 投資人關係網站' : sec.source === 'edgar' ? ' · SEC EDGAR' : '';
+  const sources = { investor: 'Satellogic 投資人關係網站', edgar: 'SEC EDGAR', argus: 'Argus EDGAR 申報索引' };
+  const source = sources[sec.source] ? ' · ' + sources[sec.source] : '';
   add(area, 'p', '最近成功查核（台灣時間） ' + checked + source + '。' +
     (sec.status === 'error' ? '本輪申報更新失敗，保留已有資料。' : ''), 'meta');
   if (sec.events?.length) {
