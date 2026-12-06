@@ -110,8 +110,8 @@ function rssFilings(xml) {
 function distributorFilings(html) {
   const recent = { form: [], accessionNumber: [], filingDate: [], reportDate: [] };
   for (const match of html.matchAll(/<tr\b[^>]*>([\s\S]*?)<\/tr>/gi)) {
-    const fields = Array.from(match[1].matchAll(/<td\b[^>]*>([\s\S]*?)<\/td>/gi),
-      ([, cell]) => cell.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim());
+    const fields = Array.from(match[1].matchAll(/<(th|td)\b[^>]*>([\s\S]*?)<\/\1>/gi),
+      ([, , cell]) => cell.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim());
     if (fields.length !== 5 || !/^\d{10}-\d{2}-\d{6}$/.test(fields[4])) continue;
     const date = value => {
       const time = Date.parse(value + ' UTC');
