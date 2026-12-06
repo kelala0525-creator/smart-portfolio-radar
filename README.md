@@ -1,2 +1,7 @@
-# smart-portfolio-radar
-Public market data dashboard
+# 個人投資智慧雷達 V3.0
+
+公開看板追蹤 SATL、00631L、00685L 的日線行情與趨勢，並查核 SATL 的 SEC 申報。GitHub Actions 依台灣時間 08:30、14:30、18:30、22:00 嘗試更新。GitHub 排程可能延後。新版本由 Pages 發布。
+
+行情採用 Yahoo Finance 日線。風控燈號採用 20 日與 60 日復權均線。SATL 申報採用 SEC EDGAR，並以 Satellogic 投資人關係網站備援。資料來源異常時保留上一版成功資料，並標示狀態。若全部來源失敗，工作流程報錯並保留既有網站。
+
+私人庫存請使用下載後的離線庫存頁及本機庫存 JSON。公開程式庫與 GitHub Actions 僅需公開市場資料。可將網站的行情 JSON 匯入離線頁試算庫存市值及未實現損益。
