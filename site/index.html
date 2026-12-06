@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#0b1724">
+  <title>個人投資智慧雷達 V3.0</title>
+  <link rel="stylesheet" href="style.css">
+  <script src="radar.js" defer></script>
+</head>
+<body>
+  <header class="hero"><div class="wrap">
+    <nav><strong>投資雷達</strong><a href="portfolio.html" download>下載離線庫存頁</a></nav>
+    <h1>個人投資智慧雷達 <small>V3.0</small></h1>
+    <p>追蹤 SATL 申報、台股正二 ETF 與市場趨勢</p>
+    <p id="update" aria-live="polite">讀取公開資料中…</p>
+  </div></header>
+  <main class="wrap">
+    <section aria-labelledby="market-title">
+      <div class="section-head"><h2 id="market-title">市場監測</h2><a href="market.json" download>下載公開行情</a></div>
+      <div id="market" class="cards"></div>
+      <p class="note">燈號以復權收盤價判定。綠燈為收盤價達 20 日及 60 日均線，黃燈為低於 20 日均線但達 60 日均線，紅燈為低於 60 日均線。灰燈表示來源異常或資料距今超過五天。</p>
+      <p class="note">回撤以六個月資料區間的復權收盤高點計算。波動率使用最近 20 個交易日的對數報酬估算。正二 ETF 以每日兩倍報酬為目標，持有期間的報酬會受每日重設與複利影響。</p>
+      <p id="benchmarks" class="note"></p>
+    </section>
+    <section class="panel" aria-labelledby="filings-title">
+      <h2 id="filings-title">SATL 申報追蹤</h2>
+      <div id="filings"></div>
+    </section>
+    <section class="panel">
+      <h2>私人庫存</h2>
+      <p>下載離線庫存頁後，用瀏覽器開啟該檔案。把公開行情檔匯入離線頁，即可計算持股市值與未實現損益。持股由你自行存成庫存檔，並保存在自己的裝置。</p>
+      <a class="button" href="portfolio.html" download>下載離線庫存頁</a>
+    </section>
+  </main>
+</body>
+</html>
