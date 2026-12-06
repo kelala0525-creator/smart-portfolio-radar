@@ -2,6 +2,7 @@ import { writeFile, readFile } from 'node:fs/promises';
 import { pathToFileURL } from 'node:url';
 
 const SEC = 'https://data.sec.gov/submissions/CIK0001874315.json';
+const companyFilings = 'https://investors.satellogic.com/financial-information/sec-filings';
 const archive = 'https://www.sec.gov/Archives/edgar/data/1874315/';
 const quarterEnd = '2026-09-30';
 const symbols = { SATL: 'SATL', '00631L': '00631L.TW', '00685L': '00685L.TW', TAIEX: '^TWII', USDTWD: 'TWD=X' };
@@ -68,6 +69,41 @@ export function filings(recent) {
   };
 }
 
+export function investorFilings(html) {
+  const rows = [];
+  for (const match of html.matchAll(/<tr\b[^>]*>([\s\S]*?)<\/tr>/gi)) {
+    const row = match[1];
+    const path = row.match(/href=["'](?:https:\/\/investors\.satellogic\.com)?(\/sec-filings\/sec-filing\/[a-z\d-]+\/[\d-]+)["']/i)?.[1];
+    const words = row.replace(/<[^>]*>/g, ' ').replace(/&nbsp;|&#160;/g, ' ').replace(/\s+/g, ' ');
+    const parts = words.match(/\b([A-Z][a-z]+\s+\d{1,2},\s+\d{4})\s+([A-Z\d-]+(?:\/A)?)\b/);
+    if (!path || !parts) continue;
+    const timestamp = Date.parse(parts[1] + ' UTC');
+    if (!Number.isFinite(timestamp)) continue;
+    rows.push({ form: parts[2], date: new Date(timestamp).toISOString().slice(0, 10),
+      url: new URL(path, companyFilings).href });
+  }
+  if (!rows.length) throw new Error('No investor-relations filings recognized');
+  return {
+    source: 'investor',
+    latest: rows.find(row => row.form === '10-Q') ?? null,
+    events: rows.filter(row => eventForms.test(row.form)).slice(0, 8),
+  };
+}
+
+async function checkFilings(known) {
+  try {
+    const result = await json(SEC, { 'User-Agent': 'SmartPortfolioRadar/3.0 (https://github.com/kelala0525-creator/smart-portfolio-radar)' });
+    const data = filings(result.filings.recent);
+    return { ...data, q3: data.q3 ?? known?.q3 ?? null, source: 'edgar' };
+  } catch (error) {
+    console.warn('SEC EDGAR: ' + error.message + '; checking investor-relations filings');
+  }
+  const response = await fetch(companyFilings, { headers: { 'User-Agent': 'Mozilla/5.0' }, signal: AbortSignal.timeout(15000) });
+  if (!response.ok) throw new Error('Investor relations HTTP ' + response.status);
+  const data = investorFilings(await response.text());
+  return { ...data, latest: data.latest ?? known?.latest ?? null, q3: known?.q3 ?? null };
+}
+
 async function previous() {
   const url = process.env.RADAR_PREVIOUS_URL;
   if (url) {
@@ -80,10 +116,7 @@ async function update() {
   const snapshot = await previous();
   const now = new Date().toISOString();
   const tasks = Object.entries(symbols).map(([name, symbol]) => [name, () => market(symbol)]);
-  tasks.push(['sec', async () => {
-    const data = await json(SEC, { 'User-Agent': 'SmartPortfolioRadar/3.0 (https://github.com/kelala0525-creator/smart-portfolio-radar)' });
-    return filings(data.filings.recent);
-  }]);
+  tasks.push(['sec', () => checkFilings(snapshot.sec)]);
   const results = await Promise.all(tasks.map(async ([name, run]) => {
     const key = name === 'sec' ? snapshot : snapshot.market;
     try {
