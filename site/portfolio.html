@@ -1,0 +1,186 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'none'; form-action 'none'; base-uri 'none'">
+<title>離線庫存｜個人投資智慧雷達</title>
+<style>
+  :root { color-scheme: dark; font: 16px/1.6 system-ui, sans-serif; }
+  body { background: #0b1724; color: #ecf5fc; margin: auto; width: min(1050px, 92vw); padding: 2rem 0; }
+  h1, h2 { margin-bottom: .3rem; } p { color: #b7c9d7; }
+  section { background: #112337; padding: 1rem; border: 1px solid #2a4053; border-radius: .8rem; margin-bottom: 1rem; }
+  button, input, select { font: inherit; padding: .35rem .55rem; color: inherit; background: #0b1724; border: 1px solid #587286; border-radius: .35rem; }
+  button { cursor: pointer; } #save { background: #82e0cc; color: #071c21; }
+  label { display: inline-grid; gap: .25rem; margin: .25rem .6rem .5rem 0; max-width: 100%; }
+  .table { overflow: auto; } table { border-collapse: collapse; width: 100%; white-space: nowrap; }
+  th, td { text-align: left; padding: .45rem; border-bottom: 1px solid #2a4053; } td input { width: 7rem; }
+</style>
+</head>
+<body>
+  <h1>離線庫存</h1>
+  <p>庫存檔保存在你的裝置。開啟舊庫存檔後可繼續編輯，完成後請下載新版庫存檔。下載的庫存檔為明文。</p>
+  <p id="offline-only" hidden>請先下載本頁，再以瀏覽器從裝置開啟，便可輸入庫存。</p>
+  <main id="app" hidden>
+    <section>
+      <label>開啟庫存檔<input id="inventory" type="file" accept=".json,application/json"></label>
+      <label>匯入公開行情<input id="quotes" type="file" accept=".json,application/json"></label>
+      <button id="save" type="button">下載庫存檔</button>
+      <p id="status" role="status">尚未匯入行情。</p>
+    </section>
+    <section>
+      <h2>持股與成本</h2>
+      <p>成本及目標價以交易幣別輸入。市值與未實現損益依匯入收盤價試算，未含稅費。可使用同一代號新增不同批次。</p>
+      <div class="table"><table>
+        <thead><tr><th>代號</th><th>幣別</th><th>股數</th><th>平均成本</th><th>目標價</th><th>收盤日</th><th>市值</th><th>未實現損益</th><th>目標價達成率</th><th>操作</th></tr></thead>
+        <tbody id="positions"></tbody>
+      </table></div>
+      <button id="add" type="button">新增持股</button>
+      <p id="totals" aria-live="polite"></p>
+    </section>
+  </main>
+<script>
+(() => {
+  const el = id => document.getElementById(id);
+  if (location.protocol !== 'file:') {
+    el('offline-only').hidden = false;
+    return;
+  }
+  el('app').hidden = false;
+  const currencies = ['TWD', 'USD'];
+  const tracked = { SATL: 'USD', '00631L': 'TWD', '00685L': 'TWD' };
+  const newRow = (symbol = '') => ({ symbol, currency: tracked[symbol] ?? 'TWD', shares: null, cost: null, target: null });
+  let positions = Object.keys(tracked).map(newRow);
+  let market = {};
+  const amount = value => Number.isFinite(value) && value >= 0;
+  const money = value => Number.isFinite(value) ? value.toLocaleString('zh-TW', { maximumFractionDigits: 2 }) : '—';
+  const ticker = value => typeof value === 'string' && /^[A-Z0-9.^=-]{0,16}$/.test(value);
+  const validRow = row => row && ticker(row.symbol) && currencies.includes(row.currency)
+    && ['shares', 'cost', 'target'].every(key => row[key] === null || amount(row[key]));
+
+  function quote(row) {
+    const data = Object.hasOwn(market, row.symbol) && market[row.symbol];
+    if (!data || row.currency !== tracked[row.symbol] || data.status !== 'ok' || !(data.close > 0)
+      || !Number.isFinite(Date.parse(data.date)) || Date.now() - Date.parse(data.date) > 5 * 86400000) return null;
+    return data;
+  }
+
+  function input(cell, row, field) {
+    const control = document.createElement('input');
+    control.setAttribute('aria-label', cell.closest('table').tHead.rows[0].cells[cell.cellIndex].textContent);
+    control.value = row[field] ?? '';
+    if (field !== 'symbol') {
+      control.type = 'number';
+      control.min = '0';
+      control.step = 'any';
+    } else {
+      control.maxLength = 16;
+    }
+    control.oninput = () => {
+      if (field === 'symbol') {
+        row.symbol = control.value.toUpperCase().replace(/[^A-Z0-9.^=-]/g, '');
+        control.value = row.symbol;
+        if (tracked[row.symbol]) {
+          row.currency = tracked[row.symbol];
+          cell.parentElement.querySelector('select').value = row.currency;
+        }
+      } else {
+        row[field] = amount(control.valueAsNumber) ? control.valueAsNumber : null;
+      }
+      calculate();
+    };
+    cell.append(control);
+  }
+
+  function render() {
+    el('positions').replaceChildren();
+    for (const [index, row] of positions.entries()) {
+      const tr = el('positions').insertRow();
+      input(tr.insertCell(), row, 'symbol');
+      const currency = document.createElement('select');
+      currency.setAttribute('aria-label', '幣別');
+      for (const name of currencies) currency.add(new Option(name, name));
+      currency.value = row.currency;
+      currency.onchange = () => { row.currency = currency.value; calculate(); };
+      tr.insertCell().append(currency);
+      for (const field of ['shares', 'cost', 'target']) input(tr.insertCell(), row, field);
+      for (let i = 0; i < 4; i++) tr.insertCell();
+      const remove = document.createElement('button');
+      remove.textContent = '移除';
+      remove.onclick = () => { positions.splice(index, 1); render(); };
+      tr.insertCell().append(remove);
+    }
+    calculate();
+  }
+
+  function calculate() {
+    const totals = { TWD: { value: 0, profit: 0 }, USD: { value: 0, profit: 0 } };
+    let missing = 0;
+    positions.forEach((row, index) => {
+      const price = quote(row);
+      const value = price && amount(row.shares) ? row.shares * price.close : null;
+      const profit = value !== null && amount(row.cost) ? value - row.shares * row.cost : null;
+      const cells = el('positions').rows[index].cells;
+      cells[5].textContent = price?.date ?? '—';
+      cells[6].textContent = money(value);
+      cells[7].textContent = money(profit);
+      cells[8].textContent = price && row.target > 0 ? money(100 * price.close / row.target) + '%' : '—';
+      totals[row.currency].value += value ?? 0;
+      totals[row.currency].profit += profit ?? 0;
+      if (row.shares > 0 && (value === null || profit === null)) missing++;
+    });
+    const summary = currencies.map(name =>
+      name + ' 市值 ' + money(totals[name].value) + '／損益 ' + money(totals[name].profit)).join('　');
+    el('totals').textContent = '已有行情及相應輸入的小計　' + summary +
+      (missing ? '。另有 ' + missing + ' 筆持股缺少有效行情或成本。' : '');
+  }
+
+  async function read(event, apply) {
+    const file = event.target.files[0];
+    if (!file) return;
+    try {
+      if (file.size > 1024 * 1024) throw new Error();
+      apply(JSON.parse(await file.text()));
+    } catch {
+      el('status').textContent = '檔案格式有誤，請選擇雷達產生的 JSON 檔。';
+    } finally {
+      event.target.value = '';
+    }
+  }
+
+  el('inventory').onchange = event => read(event, data => {
+    if (data?.version !== 1 || !Array.isArray(data.positions) || data.positions.length > 500 || !data.positions.every(validRow)) throw new Error();
+    positions = data.positions.map(({ symbol, currency, shares, cost, target }) => ({ symbol, currency, shares, cost, target }));
+    render();
+    el('status').textContent = '已開啟庫存檔。';
+  });
+  el('quotes').onchange = event => read(event, data => {
+    if (!data?.market || typeof data.market !== 'object' || Array.isArray(data.market)) throw new Error();
+    market = Object.fromEntries(Object.keys(tracked).filter(symbol => {
+      const row = data.market[symbol];
+      return row && Number.isFinite(row.close) && /^\d{4}-\d{2}-\d{2}$/.test(row.date);
+    }).map(symbol => [symbol, data.market[symbol]]));
+    calculate();
+    el('status').textContent = '已匯入行情，共 ' + Object.keys(market).length + ' 個監測標的。';
+  });
+  el('add').onclick = () => {
+    if (positions.length >= 500) return;
+    positions.push(newRow());
+    render();
+    el('positions').lastElementChild.querySelector('input').focus();
+  };
+  el('save').onclick = () => {
+    const blob = new Blob([JSON.stringify({ version: 1, positions }, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = 'radar-holdings-' + new Date().toISOString().slice(0, 10) + '.json';
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    el('status').textContent = '已要求下載庫存檔。';
+  };
+  render();
+})();
+</script>
+</body>
+</html>
