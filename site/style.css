@@ -1,0 +1,27 @@
+:root { color-scheme: dark; --bg: #0b1724; --panel: #112337; --text: #ecf5fc; --dim: #adbfce; --line: #2a4053; --accent: #82e0cc; font-family: system-ui, "Microsoft JhengHei", sans-serif; }
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--text); line-height: 1.6; }
+.wrap { width: min(1120px, 92vw); margin: auto; }
+.hero { background: radial-gradient(ellipse at right top, #17444b, transparent 68%), #101e2e; border-bottom: 1px solid var(--line); padding: 1.25rem 0 1.75rem; }
+nav, .section-head, .card-head { display: flex; align-items: center; justify-content: space-between; gap: 1rem; flex-wrap: wrap; }
+nav { padding-bottom: 1.5rem; }
+h1, h2, h3, p { margin-top: 0; }
+h1 { font-size: clamp(2rem, 5vw, 3.6rem); letter-spacing: -.035em; margin-bottom: .35rem; }
+h1 small { color: var(--accent); display: inline-block; font-size: .44em; }
+h2 { font-size: 1.35rem; margin-bottom: .8rem; }
+h3 { font-size: 1.25rem; margin-bottom: 0; }
+header p, .note, .subtitle, dt, .meta { color: var(--dim); }
+#update, .note, .meta { font-size: .9rem; }
+main { padding: 1.75rem 0 3rem; }
+section { margin-bottom: 1.5rem; }
+.cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); gap: 1rem; margin-bottom: .8rem; }
+.card, .panel { border: 1px solid var(--line); background: var(--panel); border-radius: 1rem; padding: 1.2rem; }
+.subtitle { margin-bottom: .75rem; font-size: .94rem; }
+.price { font-size: 2rem; font-weight: 720; margin: .2rem 0; font-variant-numeric: tabular-nums; }
+.badge { padding: .18rem .58rem; border: 1px solid currentColor; border-radius: .45rem; font-size: .78rem; }
+.green { color: #82e0cc; }.yellow { color: #ffe49e; }.red { color: #ffadad; }.gray { color: #bbcad7; }
+dl div { display: flex; justify-content: space-between; gap: .55rem; padding: .35rem 0; border-top: 1px solid var(--line); }
+dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums; }
+a { color: var(--accent); text-underline-offset: .2em; }
+.button { display: inline-block; color: #091a20; background: var(--accent); padding: .48rem .8rem; border-radius: .45rem; font-weight: 700; text-decoration: none; }
+ul { padding-left: 1.25rem; }
