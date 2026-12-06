@@ -3,6 +3,7 @@ import { pathToFileURL } from 'node:url';
 
 const SEC = 'https://data.sec.gov/submissions/CIK0001874315.json';
 const companyFilings = 'https://investors.satellogic.com/financial-information/sec-filings';
+const mirrorFilings = 'https://satellogic.gcs-web.com/financial-information/sec-filings';
 const archive = 'https://www.sec.gov/Archives/edgar/data/1874315/';
 const quarterEnd = '2026-09-30';
 const symbols = { SATL: 'SATL', '00631L': '00631L.TW', '00685L': '00685L.TW', TAIEX: '^TWII', USDTWD: 'TWD=X' };
@@ -90,6 +91,42 @@ export function investorFilings(html) {
   };
 }
 
+function rssFilings(xml) {
+  const rows = [];
+  for (const item of xml.matchAll(/<item\b[^>]*>([\s\S]*?)<\/item>/gi)) {
+    const content = item[1];
+    const path = content.match(/(\/sec-filings\/sec-filing\/[a-z\d-]+\/[\d-]+)/i)?.[1];
+    const title = content.match(/<title>([\s\S]*?)<\/title>/i)?.[1] ?? '';
+    const form = title.match(/\b(?:10-Q|10-K|8-K|6-K|S-1|S-3|F-1|F-3|424B\d+)(?:\/A)?\b/)?.[0];
+    const time = Date.parse(content.match(/<pubDate>([^<]+)<\/pubDate>/i)?.[1]);
+    if (!path || !Number.isFinite(time)) continue;
+    rows.push({ form, date: new Date(time).toISOString().slice(0, 10), url: new URL(path, companyFilings).href });
+  }
+  if (!rows.length) throw new Error('No investor-relations RSS entries recognized');
+  return { source: 'investor', latest: rows.find(row => row.form === '10-Q') ?? null,
+    events: rows.filter(row => eventForms.test(row.form)).slice(0, 8) };
+}
+
+function distributorFilings(html) {
+  const recent = { form: [], accessionNumber: [], filingDate: [], reportDate: [] };
+  for (const match of html.matchAll(/<tr\b[^>]*>([\s\S]*?)<\/tr>/gi)) {
+    const fields = Array.from(match[1].matchAll(/<td\b[^>]*>([\s\S]*?)<\/td>/gi),
+      ([, cell]) => cell.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim());
+    if (fields.length !== 5 || !/^\d{10}-\d{2}-\d{6}$/.test(fields[4])) continue;
+    const date = value => {
+      const time = Date.parse(value + ' UTC');
+      return Number.isFinite(time) ? new Date(time).toISOString().slice(0, 10) : '';
+    };
+    if (!date(fields[2])) continue;
+    recent.form.push(fields[0]);
+    recent.filingDate.push(date(fields[2]));
+    recent.reportDate.push(date(fields[3]));
+    recent.accessionNumber.push(fields[4]);
+  }
+  if (!recent.form.includes('10-Q')) throw new Error('No quarterly reports recognized in the filing index');
+  return { ...filings(recent), source: 'argus' };
+}
+
 async function checkFilings(known) {
   try {
     const result = await json(SEC, { 'User-Agent': 'SmartPortfolioRadar/3.0 (https://github.com/kelala0525-creator/smart-portfolio-radar)' });
@@ -98,10 +135,23 @@ async function checkFilings(known) {
   } catch (error) {
     console.warn('SEC EDGAR: ' + error.message + '; checking investor-relations filings');
   }
-  const response = await fetch(companyFilings, { headers: { 'User-Agent': 'Mozilla/5.0' }, signal: AbortSignal.timeout(15000) });
-  if (!response.ok) throw new Error('Investor relations HTTP ' + response.status);
-  const data = investorFilings(await response.text());
-  return { ...data, latest: data.latest ?? known?.latest ?? null, q3: known?.q3 ?? null };
+  const sources = [[companyFilings, investorFilings], [mirrorFilings, investorFilings],
+    [new URL('/rss/sec-filings.xml', companyFilings), rssFilings],
+    [new URL('/rss/sec-filings.xml', mirrorFilings), rssFilings]];
+  let data;
+  try {
+    data = await Promise.any(sources.map(async ([url, parse]) => {
+      const response = await fetch(url, { headers: { 'User-Agent': 'Mozilla/5.0' }, signal: AbortSignal.timeout(15000) });
+      if (!response.ok) throw new Error(new URL(url).hostname + ' HTTP ' + response.status);
+      return parse(await response.text());
+    }));
+  } catch (error) {
+    console.warn(error.errors?.map(cause => cause.message).join('; ') ?? error.message);
+    const response = await fetch('https://www.argusfa.com/en/stocks/satl/filings/', { signal: AbortSignal.timeout(15000) });
+    if (!response.ok) throw new Error('Argus filing index HTTP ' + response.status);
+    data = distributorFilings(await response.text());
+  }
+  return { ...data, latest: data.latest ?? known?.latest ?? null, q3: data.q3 ?? known?.q3 ?? null };
 }
 
 async function previous() {
