@@ -9,19 +9,17 @@ on:
 
 permissions:
   contents: read
-  pages: write
-  id-token: write
 
 concurrency:
   group: radar-pages
   cancel-in-progress: false
 
 jobs:
-  publish:
+  build:
     runs-on: ubuntu-latest
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
+    permissions:
+      contents: read
+      pages: read
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -36,5 +34,39 @@ jobs:
       - uses: actions/upload-pages-artifact@v3
         with:
           path: site
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: 等待發布檔可讀取
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          endpoint="repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/artifacts?name=github-pages"
+          # The upload can finish before the artifact list becomes consistent.
+          sleep 10
+          for attempt in 1 2 3 4 5 6; do
+            if count=$(gh api "$endpoint" --jq '[.artifacts[] | select(.name == "github-pages" and .expired == false)] | length'); then
+              if [[ "$count" == 1 ]]; then
+                exit 0
+              fi
+              if [[ "$count" =~ ^[0-9]+$ ]] && (( count > 1 )); then
+                echo '::error::Multiple active github-pages artifacts; start a fresh workflow run.'
+                exit 1
+              fi
+            fi
+            if (( attempt < 6 )); then sleep 5; fi
+          done
+          echo '::error::The github-pages artifact did not become visible in time.'
+          exit 1
       - uses: actions/deploy-pages@v4
         id: deployment
